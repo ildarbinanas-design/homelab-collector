@@ -54,16 +54,16 @@ func TestCreateArchiveIsByteStable(t *testing.T) {
 func TestWriteJSONIsByteStable(t *testing.T) {
 	temporaryDir := t.TempDir()
 	manifest := Manifest{
-		SchemaVersion:    1,
+		SchemaVersion:    2,
 		RecordType:       "homelab_collector_release_manifest",
 		CollectorVersion: CollectorVersion,
 		SourceCommit:     "0123456789abcdef0123456789abcdef01234567",
 		GoVersion:        "go1.test",
 		Target:           Target{OS: TargetOS, Architecture: TargetArch},
 		BuildFlags:       []string{"CGO_ENABLED=0", "GOOS=darwin", "GOARCH=arm64", "-trimpath", "-buildvcs=false"},
-		Binary:           Artifact{Name: "homelab-collector", SHA256: ContractSHA256},
-		Archive:          Artifact{Name: "archive.tar.gz", SHA256: ContractSHA256},
-		Contract:         Contract{SchemaVersion: ContractVersion, SHA256: ContractSHA256},
+		Binary:           Artifact{Name: "homelab-collector", SHA256: contractSpecs[0].SHA256},
+		Archive:          Artifact{Name: "archive.tar.gz", SHA256: contractSpecs[0].SHA256},
+		Contracts:        append([]Contract{}, contractSpecs...),
 	}
 	paths := []string{filepath.Join(temporaryDir, "first.json"), filepath.Join(temporaryDir, "second.json")}
 	for _, path := range paths {
@@ -81,6 +81,21 @@ func TestWriteJSONIsByteStable(t *testing.T) {
 	}
 	if !reflect.DeepEqual(first, second) || len(first) == 0 || first[len(first)-1] != '\n' {
 		t.Fatal("manifest JSON is not stable newline-terminated output")
+	}
+}
+
+func TestReleaseBindsAllCollectorContractsAndVersion(t *testing.T) {
+	if CollectorVersion != "0.2.0-poc.1" {
+		t.Fatalf("collector version = %q", CollectorVersion)
+	}
+	if len(contractSpecs) != 3 {
+		t.Fatalf("contract count = %d, want 3", len(contractSpecs))
+	}
+	want := []string{"collector-capability-manifest", "collector-run-plan", "collector-bundle"}
+	for index, name := range want {
+		if contractSpecs[index].Name != name || contractSpecs[index].SchemaVersion < 1 || len(contractSpecs[index].SHA256) != 64 {
+			t.Fatalf("invalid contract binding: %#v", contractSpecs[index])
+		}
 	}
 }
 

@@ -15,17 +15,24 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"personalos.local/homelab-collector/internal/collection"
+	"personalos.local/homelab-collector/internal/manifest"
 )
 
 const (
-	CollectorVersion = "0.1.0-poc.1"
-	ContractVersion  = 1
-	ContractSHA256   = "fb39aff1f71bec51084ebab06555fd8a02e773558dd5bb944446c9006eababd6"
+	CollectorVersion = manifest.CollectorVersion
 	TargetOS         = "darwin"
 	TargetArch       = "arm64"
 )
 
 var sourceCommitPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+var contractSpecs = []Contract{
+	{Name: "collector-capability-manifest", SchemaVersion: manifest.CapabilityContractVersion, SHA256: manifest.CapabilityContractSHA256},
+	{Name: "collector-run-plan", SchemaVersion: collection.RunPlanContractVersion, SHA256: collection.RunPlanContractSHA256},
+	{Name: "collector-bundle", SchemaVersion: collection.BundleContractVersion, SHA256: collection.BundleContractSHA256},
+}
 
 type Options struct {
 	SourceDir    string
@@ -39,6 +46,7 @@ type Artifact struct {
 }
 
 type Contract struct {
+	Name          string `json:"name"`
 	SchemaVersion int    `json:"schema_version"`
 	SHA256        string `json:"sha256"`
 }
@@ -49,16 +57,16 @@ type Target struct {
 }
 
 type Manifest struct {
-	SchemaVersion    int      `json:"schema_version"`
-	RecordType       string   `json:"record_type"`
-	CollectorVersion string   `json:"collector_version"`
-	SourceCommit     string   `json:"source_commit"`
-	GoVersion        string   `json:"go_version"`
-	Target           Target   `json:"target"`
-	BuildFlags       []string `json:"build_flags"`
-	Binary           Artifact `json:"binary"`
-	Archive          Artifact `json:"archive"`
-	Contract         Contract `json:"contract"`
+	SchemaVersion    int        `json:"schema_version"`
+	RecordType       string     `json:"record_type"`
+	CollectorVersion string     `json:"collector_version"`
+	SourceCommit     string     `json:"source_commit"`
+	GoVersion        string     `json:"go_version"`
+	Target           Target     `json:"target"`
+	BuildFlags       []string   `json:"build_flags"`
+	Binary           Artifact   `json:"binary"`
+	Archive          Artifact   `json:"archive"`
+	Contracts        []Contract `json:"contracts"`
 }
 
 type Result struct {
@@ -83,13 +91,17 @@ func BuildPackage(options Options) (Result, error) {
 		return Result{}, fmt.Errorf("create output directory: %w", err)
 	}
 
-	contractPath := filepath.Join(options.SourceDir, "contracts", "collector-capability-manifest.schema.json")
-	contractHash, err := fileSHA256(contractPath)
-	if err != nil {
-		return Result{}, fmt.Errorf("hash capability contract: %w", err)
-	}
-	if contractHash != ContractSHA256 {
-		return Result{}, fmt.Errorf("capability contract SHA-256 = %s, want %s", contractHash, ContractSHA256)
+	contracts := make([]Contract, 0, len(contractSpecs))
+	for _, contract := range contractSpecs {
+		contractPath := filepath.Join(options.SourceDir, "contracts", contract.Name+".schema.json")
+		contractHash, err := fileSHA256(contractPath)
+		if err != nil {
+			return Result{}, fmt.Errorf("hash %s contract: %w", contract.Name, err)
+		}
+		if contractHash != contract.SHA256 {
+			return Result{}, fmt.Errorf("%s contract SHA-256 = %s, want %s", contract.Name, contractHash, contract.SHA256)
+		}
+		contracts = append(contracts, contract)
 	}
 
 	temporaryDir, err := os.MkdirTemp("", "homelab-collector-release-")
@@ -125,7 +137,7 @@ func BuildPackage(options Options) (Result, error) {
 	}
 
 	manifest := Manifest{
-		SchemaVersion:    1,
+		SchemaVersion:    2,
 		RecordType:       "homelab_collector_release_manifest",
 		CollectorVersion: CollectorVersion,
 		SourceCommit:     options.SourceCommit,
@@ -138,9 +150,9 @@ func BuildPackage(options Options) (Result, error) {
 			"-trimpath",
 			"-buildvcs=false",
 		},
-		Binary:   Artifact{Name: "homelab-collector", SHA256: binaryHash},
-		Archive:  Artifact{Name: archiveName, SHA256: archiveHash},
-		Contract: Contract{SchemaVersion: ContractVersion, SHA256: ContractSHA256},
+		Binary:    Artifact{Name: "homelab-collector", SHA256: binaryHash},
+		Archive:   Artifact{Name: archiveName, SHA256: archiveHash},
+		Contracts: contracts,
 	}
 	manifestName := "homelab-collector_" + CollectorVersion + "_manifest.json"
 	manifestPath := filepath.Join(options.OutputDir, manifestName)

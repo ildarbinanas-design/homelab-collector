@@ -10,8 +10,10 @@ import (
 )
 
 const (
-	CollectorName    = "homelab-collector"
-	CollectorVersion = "0.1.0-poc.1"
+	CollectorName             = "homelab-collector"
+	CollectorVersion          = "0.2.0-poc.1"
+	CapabilityContractVersion = 1
+	CapabilityContractSHA256  = "fb39aff1f71bec51084ebab06555fd8a02e773558dd5bb944446c9006eababd6"
 )
 
 type Collector struct {
@@ -101,16 +103,30 @@ func Build(options BuildOptions) Manifest {
 			"system_profiler SPHardwareDataType",
 			toolUsable,
 		)
+		capabilities["hardware.sysctl"] = toolCapability(
+			"hardware",
+			"/usr/sbin/sysctl",
+			"sysctl exact C1 hardware keys",
+			toolUsable,
+		)
 		capabilities["software_environment.os_version"] = toolCapability(
 			"software_environment",
 			"/usr/bin/sw_vers",
 			"sw_vers",
 			toolUsable,
 		)
+		capabilities["software_environment.runtime_architecture"] = Capability{
+			Layer:    "software_environment",
+			State:    "supported",
+			ReadOnly: true,
+			Method:   "Go runtime.GOARCH",
+		}
 	} else {
 		capabilities["hardware.apple_smc_sensors"] = unavailable("hardware", "PLATFORM_UNSUPPORTED")
 		capabilities["hardware.system_profile"] = unavailable("hardware", "PLATFORM_UNSUPPORTED")
+		capabilities["hardware.sysctl"] = unavailable("hardware", "PLATFORM_UNSUPPORTED")
 		capabilities["software_environment.os_version"] = unavailable("software_environment", "PLATFORM_UNSUPPORTED")
+		capabilities["software_environment.runtime_architecture"] = unavailable("software_environment", "PLATFORM_UNSUPPORTED")
 	}
 
 	return Manifest{

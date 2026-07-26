@@ -13,8 +13,6 @@ import (
 	"time"
 )
 
-const contractSHA256 = "fb39aff1f71bec51084ebab06555fd8a02e773558dd5bb944446c9006eababd6"
-
 func fixedManifest() Manifest {
 	return Build(BuildOptions{
 		GOOS:           "darwin",
@@ -22,7 +20,7 @@ func fixedManifest() Manifest {
 		ArtifactSHA256: "a4d26868017c0ccffe2efe50944ef4211834660cca83423626c5ef9ceef12822",
 		Now:            time.Date(2026, 7, 26, 12, 0, 0, 0, time.UTC),
 		ToolUsable: func(path string) bool {
-			return path == "/usr/sbin/system_profiler" || path == "/usr/bin/sw_vers"
+			return path == "/usr/sbin/system_profiler" || path == "/usr/sbin/sysctl" || path == "/usr/bin/sw_vers"
 		},
 	})
 }
@@ -34,8 +32,8 @@ func TestVendoredContractHash(t *testing.T) {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(payload)
-	if got := hex.EncodeToString(sum[:]); got != contractSHA256 {
-		t.Fatalf("contract hash = %s, want %s", got, contractSHA256)
+	if got := hex.EncodeToString(sum[:]); got != CapabilityContractSHA256 {
+		t.Fatalf("contract hash = %s, want %s", got, CapabilityContractSHA256)
 	}
 }
 
@@ -59,6 +57,16 @@ func TestDarwinManifestCoversAllRuntimeStates(t *testing.T) {
 	for _, state := range []string{"supported", "unavailable", "permission_required"} {
 		if !states[state] {
 			t.Errorf("runtime state %q not represented", state)
+		}
+	}
+}
+
+func TestDarwinManifestSupportsBoundedCollectionCapabilities(t *testing.T) {
+	capabilities := fixedManifest().Capabilities
+	for _, name := range []string{"hardware.sysctl", "software_environment.runtime_architecture"} {
+		capability, ok := capabilities[name]
+		if !ok || capability.State != "supported" || !capability.ReadOnly || capability.Method == "" {
+			t.Fatalf("capability %q is not supported read-only: %#v", name, capability)
 		}
 	}
 }
