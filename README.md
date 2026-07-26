@@ -29,5 +29,19 @@ go build -trimpath -buildvcs=false -o bin/homelab-collector ./cmd/homelab-collec
 bin/homelab-collector doctor --format json
 ```
 
-Сторонних зависимостей нет. Remote, release и установка as code не входят в
-этот PoC.
+Сторонних зависимостей нет.
+
+## Детерминированный release
+
+Точная release-команда собирает только `darwin/arm64` с отключённым CGO и
+создаёт archive, manifest и checksums без установки программы:
+
+```text
+go run ./cmd/release-package \
+  --source-commit <40-символьный Git commit> \
+  --output-dir <пустой каталог>
+```
+
+Manifest связывает версию, source commit, Go version, build flags, SHA-256
+бинарного файла, архива и capability-контракта. Повторный запуск из одного
+commit обязан давать идентичные бинарный файл и архив.
